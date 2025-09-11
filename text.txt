@@ -1,0 +1,195 @@
+
+# Project Documentation: User Authentication System
+
+## **1. Project Overview**
+
+This project implements a **user authentication system** with the following features:
+
+* **Signup / Login / Logout** functionality.
+* **JWT-based authentication** (access token + refresh token).
+* **Redis caching** for faster login and refresh token management.
+* **Rate limiting** to prevent brute-force attacks.
+* **React frontend** with forms for signup and login.
+* **MySQL / Prisma** backend for user storage.
+
+---
+
+## **2. Frontend**
+
+### **Technologies**
+
+* React.js
+* Axios (for API calls)
+
+### **Pages**
+
+1. **Signup Page**
+
+* Form fields: `name`, `email`, `password`, `confirmPassword`.
+* Password validation (min length, uppercase, lowercase, number).
+* Submits data to `POST /api/user/signup`.
+* Displays toast notifications for success/error.
+
+2. **Login Page**
+
+* Form fields: `email`, `password`.
+* Sends login request to `POST /api/user/login`.
+* Stores **access token** and **refresh token** in frontend memory.
+* Handles loading states and displays toast notifications.
+
+3. **Token Refresh (planned)**
+
+* Frontend sends refresh token to `POST /api/user/refresh`.
+* Receives new access token automatically.
+
+---
+
+## **3. Backend**
+
+### **Technologies**
+
+* Node.js + Express.js
+* Prisma ORM with MySQL
+* Redis for caching
+* JWT for authentication
+* Bcrypt for password hashing
+
+### **Architecture**
+
+```
+│── backend/
+│   ├── prisma/
+│   │   └── schema.prisma      # Database Models (User, Admin, etc.)
+│   ├── src/
+│   │   ├── server.js          # Entry point
+│   │   ├── app.js             # Express App Config
+│   │   │
+│   │   ├── config/            # Configurations
+│   │   │   ├── db.js          # Prisma Client setup
+│   │   │   ├── redis.js       # Redis Client setup
+│   │   │   └── env.js         # Environment variables
+│   │   │
+│   │   ├── middleware/        # Middlewares
+│   │   │   ├── authMiddleware.js   # JWT Auth (User/Admin)
+│   │   │   ├── errorMiddleware.js  # Error handling
+│   │   │   └── rateLimiter.js      # Redis-based rate limiting
+│   │   │
+│   │   ├── modules/           # MVC Modules
+│   │   │   ├── user/
+│   │   │     ├── user.controller.js
+│   │   │     ├── user.routes.js
+│   │   │     ├── user.service.js
+│   │   │     └── user.validator.js
+│   │   │
+│   │   ├── utils/
+│   │   │   ├── jwt.js         # JWT helper
+│   │   │   ├── password.js    # Bcrypt hashing
+│   │   │   └── response.js    # Standard API response format
+│   │   │
+│   │   └── routes/
+│   │       ├── index.js       # Combine user + admin routes
+│   │
+│   ├── .env
+│   └── package.json
+---
+
+### **Key Backend Features**
+
+#### 1. **Signup**
+
+* Validates email uniqueness.
+* Hashes password using bcrypt.
+* Stores user in MySQL.
+* Returns success response.
+
+#### 2. **Login**
+
+* Checks **Redis cache** for user data first (`user:{email}`).
+* If not cached → query MySQL → store user in Redis (`TTL 1 day`).
+* Verifies password.
+* Generates **access token (15m)** and **refresh token (1d)**.
+* Stores refresh token in Redis (`TTL 1 day`) as `refreshToken:{token}`.
+
+#### 3. **Refresh Token**
+
+* Receives `refreshToken` from client.
+* Verifies token signature (`jwt.verify`).
+* Checks Redis for token existence.
+* Issues new **access token** if valid.
+
+#### 4. **Logout**
+
+* Receives `refreshToken`.
+* Deletes refresh token from Redis.
+* User cannot refresh access token after logout.
+
+#### 5. **Rate Limiting**
+
+* Middleware limits login requests per IP (e.g., 5 requests per 60s).
+* Uses Redis to count requests.
+* Prevents brute-force attacks.
+
+#### 6. **JWT Authentication Middleware**
+
+* Verifies **access token** in `Authorization` header.
+* Supports role-based access control (optional).
+* Returns 401/403 on invalid/expired token.
+
+---
+
+## **4. Database (MySQL via Prisma)**
+
+### **User Model**
+
+```prisma
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  pwd       String
+  role      String   @default("user")
+  createdAt DateTime @default(now())
+}
+```
+
+* `id`: Primary key
+* `email`: Unique
+* `pwd`: Hashed password
+* `role`: User role for access control
+* `createdAt`, `updatedAt`: Timestamps
+
+---
+
+## **5. Redis Usage**
+
+1. **User Cache**
+
+* Key: `user:{email}`
+* Value: User JSON
+* TTL: 1 day
+* Reduces DB calls on repeated login
+
+2. **Refresh Token Store**
+
+* Key: `refreshToken:{token}`
+* Value: User ID
+* TTL: 1 day
+* Controls token validity and logout
+
+3. **Rate Limiting**
+
+* Key: `ratelimit:{ip}`
+* Value: Count of requests
+* TTL: window (e.g., 60s)
+
+---
+
+## **6. Security Considerations**
+
+* **Passwords hashed** using bcrypt
+* **JWT access tokens short-lived**
+* **Refresh tokens stored in Redis**, not cookies
+* **Rate limiting** prevents brute-force
+* **Role-based access control** supported
+
+---
