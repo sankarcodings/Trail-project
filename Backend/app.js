@@ -7,7 +7,7 @@ import signupUser from './src/Routes/index.js';
 
 app.use(cors({
     origin : "*",
-    methods : 'GET,HEAD,PUT,POST,PATCH,DELETE'
+    credentials:true
 }));
 app.use(express.json());
 
