@@ -9,3 +9,6 @@ export const hashPassword = async (password) => {
 export const comparePassword = async (password, hashed) => {
   return bcrypt.compare(password, hashed);
 };
+
+
+// Added
